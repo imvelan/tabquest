@@ -9,5 +9,8 @@
         }
       ],
       "@babel/preset-react"
+    ],
+    "plugins": [
+      "./scripts/babel-plugin-import-meta-env.cjs"
     ]
   }

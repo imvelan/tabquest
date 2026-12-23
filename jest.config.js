@@ -6,5 +6,6 @@ export default {
   },
   moduleNameMapper: {
     '\\.(css|scss|less)$': 'identity-obj-proxy',
+    '\\.(png|jpe?g|gif|webp|svg|mp3|wav|woff2?)$': '<rootDir>/scripts/jest-file-stub.cjs',
   },
 };
