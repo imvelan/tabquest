@@ -52,7 +52,7 @@ const BookmarkBar = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6 }}
-      className="py-8 left-0 right-0 mx-auto w-fit px-4"
+      className="tq-bookmark-offset py-8 left-0 right-0 mx-auto w-fit px-4"
       style={{
         minWidth: 'min(90vw, 320px)',
         maxWidth: 'min(90vw, 1200px)',

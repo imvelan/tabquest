@@ -85,7 +85,7 @@ const SearchBar = ({ onFocusChange }) => {
         )}
       </AnimatePresence>
 
-      <div className="relative w-full max-w-3xl mx-auto px-4 mt-16 sm:mt-28 z-[70] space-y-4">
+      <div className="relative w-full max-w-3xl mx-auto px-4 tq-search-offset mt-16 sm:mt-28 z-[70] space-y-4">
         <motion.div
           className="relative rounded-2xl p-4 sm:p-6 shadow-2xl tq-glass"
           style={{
