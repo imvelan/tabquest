@@ -4,6 +4,9 @@ import SocialPopover from './components/SocialPopover';
 import ProgressBars from './components/ProgressBars';
 import SearchBar from './components/SearchBar';
 import BookmarkBar from './components/BookmarkBar';
+import QuickApps from './components/QuickApps';
+import AIToolsButton from './components/AIToolsButton';
+import Greeting from './components/Greeting';
 import SettingsPanel from './components/SettingsPanel';
 import ToolsPanel from './components/ToolsPanel';
 import UINotification from './components/UINotification';
@@ -70,7 +73,9 @@ const AppContent = () => {
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2, duration: 0.5 }}
+          className="flex items-center gap-2"
         >
+          <AIToolsButton />
           <SocialPopover />
         </motion.div>
       </div>
@@ -82,11 +87,13 @@ const AppContent = () => {
 
       {/* Main Content — Centered */}
       <motion.div
-        className={`flex-1 flex flex-col justify-center gap-4 md:gap-6 relative ${isSearchActive ? 'z-50' : 'z-10'} max-w-4xl mx-auto w-full`}
+        className={`tq-main flex-1 flex flex-col justify-center gap-3 md:gap-4 relative ${isSearchActive ? 'z-50' : 'z-10'}`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.4, duration: 0.6 }}
       >
+        <Greeting />
+
         {CHRISTMAS_MODE && (
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 10 }}
@@ -113,6 +120,7 @@ const AppContent = () => {
             <SearchBar onFocusChange={setIsSearchActive} />
           )}
           <BookmarkBar />
+          <QuickApps />
         </div>
       </motion.div>
 

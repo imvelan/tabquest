@@ -1,20 +1,28 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Weather from './Weather';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { updateSearchPreferences } from '../utils/redux/settingsSlice';
 import { AnimatePresence, motion } from 'framer-motion';
-
 import { Search, ChevronDown } from 'lucide-react';
-import { FaGoogle, FaYoutube } from 'react-icons/fa';
-import { BiLogoBing } from "react-icons/bi";
-import { SiDuckduckgo } from "react-icons/si";
+import SearchEngineIcon from './SearchEngineIcon';
+import {
+  SEARCH_ENGINES,
+  buildSearchUrl,
+  resolveSearchEngine,
+} from '../utils/search';
 
 const SearchBar = ({ onFocusChange }) => {
-  const SearchEngineName = useSelector((state) => state.settings.searchEngine);
+  const dispatch = useDispatch();
+  const configuredEngine = useSelector((state) => state.settings.searchEngine);
   const [searchTerm, setSearchTerm] = useState('');
-  const [searchEngine, setSearchEngine] = useState('webSearch');
+  const [engine, setEngine] = useState(() => resolveSearchEngine(configuredEngine));
   const [isTyping, setIsTyping] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    setEngine(resolveSearchEngine(configuredEngine));
+  }, [configuredEngine]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -36,30 +44,7 @@ const SearchBar = ({ onFocusChange }) => {
   const handleSearch = (e) => {
     e.preventDefault();
     if (!searchTerm.trim()) return;
-
-    const searchQuery = encodeURIComponent(searchTerm);
-    const url =
-      searchEngine === 'webSearch'
-        ? SearchEngineName === 'Google'
-          ? `https://www.google.com/search?q=${searchQuery}`
-          : SearchEngineName === 'DuckDuckGo'
-            ? `https://duckduckgo.com/?q=${searchQuery}`
-            : `https://www.bing.com/search?q=${searchQuery}`
-        : `https://www.youtube.com/results?search_query=${searchQuery}`;
-    window.location.href = url;
-  };
-
-  const getAlternateOption = () => {
-    const alternateIcon =
-      SearchEngineName === 'Google'
-        ? <FaGoogle size={16} />
-        : SearchEngineName === 'DuckDuckGo'
-          ? <SiDuckduckgo size={16} />
-          : <BiLogoBing size={16} />;
-
-    return searchEngine === 'webSearch'
-      ? { icon: <FaYoutube size={16} />, text: 'YouTube', value: 'youtube' }
-      : { icon: alternateIcon, text: SearchEngineName, value: 'webSearch' };
+    window.location.href = buildSearchUrl(engine, searchTerm);
   };
 
   return (
@@ -85,65 +70,54 @@ const SearchBar = ({ onFocusChange }) => {
         )}
       </AnimatePresence>
 
-      <div className="relative w-full max-w-3xl mx-auto px-4 mt-16 sm:mt-28 z-[70] space-y-4">
+      <div className="tq-search-wrap z-[70] space-y-4">
         <motion.div
-          className="relative rounded-2xl p-4 sm:p-6 shadow-2xl tq-glass"
-          style={{
-            background: 'var(--tq-search-bg)',
-          }}
+          className="tq-search-pill tq-glass relative w-full"
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
+          transition={{ duration: 0.6, ease: 'easeOut' }}
         >
           {/* Subtle inner glow */}
           <div
-            className="absolute inset-0 rounded-2xl pointer-events-none"
+            className="tq-search-sheen absolute inset-0 pointer-events-none"
             style={{ background: 'var(--tq-gradient-glass)' }}
           />
 
           <form
             onSubmit={handleSearch}
-            className="relative flex flex-col sm:flex-row gap-2 sm:gap-0"
+            className="relative flex items-center gap-1 sm:gap-1.5 p-1.5 sm:p-2"
             onFocus={() => setIsTyping(true)}
             onBlur={() => {
               setTimeout(() => setIsTyping(false), 200);
             }}
           >
-            <div className="relative w-full sm:min-w-[185px] sm:w-auto" ref={dropdownRef}>
+            <div className="relative shrink-0" ref={dropdownRef}>
               <motion.button
                 type="button"
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="h-full w-full px-4 py-3 sm:py-4 flex items-center justify-between rounded-xl sm:rounded-l-xl sm:rounded-r-none transition-all duration-200 border-r border-transparent"
+                className="h-10 sm:h-11 pl-3 pr-2.5 sm:pl-4 sm:pr-3 flex items-center gap-1.5 sm:gap-2 rounded-full transition-all duration-200 cursor-pointer"
                 style={{
                   background: 'var(--tq-surface-3)',
-                  borderRightColor: 'var(--tq-border-1)',
+                  border: '1px solid var(--tq-border-1)',
                   color: 'var(--tq-text-primary)',
                 }}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
+                whileHover={{ scale: 1.03, backgroundColor: 'var(--tq-hover-bg)' }}
+                whileTap={{ scale: 0.97 }}
+                title="Choose search engine"
+                aria-label="Choose search engine"
+                aria-expanded={isDropdownOpen}
               >
-                <div className="flex items-center gap-2">
-                  {searchEngine === 'webSearch' ? (
-                    SearchEngineName === 'Google' ? (
-                      <FaGoogle size={18} />
-                    ) : SearchEngineName === 'DuckDuckGo' ? (
-                      <SiDuckduckgo size={18} />
-                    ) : (
-                      <BiLogoBing size={20} />
-                    )
-                  ) : (
-                    <FaYoutube size={18} />
-                  )}
-                  <span className="text-[16px] font-medium">
-                    {searchEngine === 'webSearch' ? SearchEngineName : 'YouTube'}
-                  </span>
-                </div>
-                <motion.div
+                <SearchEngineIcon engine={engine} size={17} />
+                <span className="text-sm sm:text-[15px] font-medium hidden sm:inline">
+                  {engine}
+                </span>
+                <motion.span
+                  className="flex items-center"
                   animate={{ rotate: isDropdownOpen ? 180 : 0 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <ChevronDown size={16} />
-                </motion.div>
+                  <ChevronDown size={15} />
+                </motion.span>
               </motion.button>
 
               <AnimatePresence>
@@ -152,27 +126,39 @@ const SearchBar = ({ onFocusChange }) => {
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
-                    className="absolute top-full left-0 mt-3 w-full rounded-xl overflow-hidden shadow-2xl z-50 tq-glass tq-surface-overlay"
+                    className="absolute top-full left-0 mt-3 w-52 rounded-2xl overflow-hidden shadow-2xl z-50 tq-glass tq-surface-overlay"
                     style={{
                       border: '1px solid var(--tq-border-2)',
                       backdropFilter: 'blur(32px)',
                     }}
                   >
-                    <motion.button
-                      whileHover={{ backgroundColor: 'var(--tq-hover-bg)' }}
-                      type="button"
-                      onClick={() => {
-                        setSearchEngine(getAlternateOption().value);
-                        setIsDropdownOpen(false);
-                      }}
-                      className="flex text-[15px] items-center gap-3 w-full px-4 py-3.5 transition-all duration-200 cursor-pointer"
-                      style={{ color: 'var(--tq-text-primary)' }}
-                    >
-                      <div className="p-1.5 rounded-lg bg-white/5 group-hover:bg-white/10 transition-colors">
-                        {getAlternateOption().icon}
-                      </div>
-                      <span className="font-medium">{getAlternateOption().text}</span>
-                    </motion.button>
+                    {SEARCH_ENGINES.map((option) => (
+                      <motion.button
+                        key={option}
+                        type="button"
+                        whileHover={{ backgroundColor: 'var(--tq-hover-bg)' }}
+                        onClick={() => {
+                          setEngine(option);
+                          setIsDropdownOpen(false);
+                          dispatch(updateSearchPreferences({ searchEngine: option }));
+                        }}
+                        className="flex text-[15px] items-center gap-3 w-full px-4 py-3 transition-all duration-200 cursor-pointer"
+                        style={{
+                          color:
+                            option === engine
+                              ? 'var(--tq-accent)'
+                              : 'var(--tq-text-primary)',
+                        }}
+                      >
+                        <span
+                          className="p-1.5 rounded-full"
+                          style={{ background: 'var(--tq-surface-3)' }}
+                        >
+                          <SearchEngineIcon engine={option} size={16} />
+                        </span>
+                        <span className="font-medium">{option}</span>
+                      </motion.button>
+                    ))}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -183,28 +169,21 @@ const SearchBar = ({ onFocusChange }) => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search..."
-              className="flex-1 text-[17px] px-4 py-3 sm:py-4 backdrop-blur-md rounded-xl sm:rounded-none focus:outline-none focus:ring-0 border-x border-transparent"
-              style={{
-                background: 'var(--tq-surface-3)',
-                color: 'var(--tq-text-primary)',
-                borderLeftColor: 'var(--tq-border-1)',
-                borderRightColor: 'var(--tq-border-1)',
-              }}
+              aria-label="Search"
+              className="tq-search-input flex-1 min-w-0 h-10 sm:h-11 px-2 sm:px-4 text-[16px] sm:text-[17px] bg-transparent border-0 focus:outline-none focus:ring-0"
+              style={{ color: 'var(--tq-text-primary)' }}
               data-no-theme-transition="true"
             />
 
             <motion.button
               type="submit"
-              className="px-6 py-3 sm:py-0 backdrop-blur-md rounded-xl sm:rounded-l-none sm:rounded-r-xl transition-all duration-200 border-l border-transparent"
-              style={{
-                background: 'var(--tq-surface-3)',
-                borderLeftColor: 'var(--tq-border-1)',
-                color: 'var(--tq-text-primary)',
-              }}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              className="tq-search-submit shrink-0 h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200"
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              title="Search"
+              aria-label="Search"
             >
-              <Search size={20} />
+              <Search size={19} />
             </motion.button>
           </form>
         </motion.div>

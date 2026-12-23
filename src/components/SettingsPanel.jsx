@@ -3,7 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
     Settings, X, Plus, Save, RotateCcw, Send, Trash2,
     User, Briefcase, Globe, MapPin, Search, AlertCircle,
-    Link, Layout, Palette, Clock3, Share2, Star, Tag, MousePointer2
+    Link, Layout, Palette, Clock3, Share2, Star, Tag, MousePointer2,
+    Type, Sparkles, Monitor, Check, Image as ImageIcon, Upload, MessageSquare
 } from 'lucide-react';
 import { RiRedditLine } from "react-icons/ri";
 import { FaXTwitter, FaGithub, FaLinkedin, FaInstagram } from "react-icons/fa6";
@@ -13,7 +14,10 @@ import {
     updateSearchPreferences,
     updateSocialProfiles,
     updateBookmarks,
-    updateTheme
+    updateTheme,
+    updateAppearance,
+    updateGreeting,
+    updateCustomTheme
 } from '../utils/redux/settingsSlice';
 import { FEEDBACK_PROMPT_INTERVAL, initialState } from '../utils/constants';
 import useExtensionVersion from '../utils/hooks/useExtensionVersion';
@@ -21,7 +25,52 @@ import useExtensionVersion from '../utils/hooks/useExtensionVersion';
 import { APP_VERSION } from '../utils/version';
 import { FeedbackForm } from '../features';
 import TabQuestLogo from '../images/TabQuest.png';
-import { THEME_LIST } from '../utils/themes';
+import {
+    THEME_LIST,
+    CUSTOM_THEME_KEY,
+    CUSTOM_PALETTES,
+    buildCustomTheme
+} from '../utils/themes';
+import { FONT_OPTIONS, DEFAULT_FONT } from '../utils/fonts';
+import { DESIGN_STYLES, resolveDesignStyle } from '../utils/designStyles';
+import { SEARCH_ENGINES } from '../utils/search';
+
+/** Compare the editable form state against the persisted settings. */
+const hasFormChanges = (formState, settings) =>
+    formState.userName !== settings.userName ||
+    formState.userRole !== settings.userRole ||
+    formState.userPortfolioUrl !== settings.userPortfolioUrl ||
+    formState.searchEngine !== settings.searchEngine ||
+    formState.weatherLocation !== settings.weatherLocation ||
+    formState.theme !== settings.theme ||
+    formState.hideSeconds !== settings.hideSeconds ||
+    formState.use12Hour !== settings.use12Hour ||
+    formState.fontFamily !== settings.fontFamily ||
+    formState.designStyle !== settings.designStyle ||
+    formState.adaptiveLayout !== settings.adaptiveLayout ||
+    formState.clockStyle !== settings.clockStyle ||
+    formState.greetingEnabled !== settings.greetingEnabled ||
+    formState.greetingMessage !== settings.greetingMessage ||
+    formState.greetingName !== settings.greetingName ||
+    formState.showQuickApps !== settings.showQuickApps ||
+    JSON.stringify(formState.customTheme || {}) !== JSON.stringify(settings.customTheme || {}) ||
+    JSON.stringify(formState.socialProfiles) !== JSON.stringify(settings.socialProfiles) ||
+    JSON.stringify(formState.bookmarks) !== JSON.stringify(settings.bookmarks);
+
+const rowStyle = {
+    background: 'var(--tq-surface-3)',
+    border: '1px solid var(--tq-border-1)',
+};
+
+const toggleTrackStyle = (enabled) => ({
+    backgroundColor: enabled
+        ? 'rgba(var(--tq-accent-rgb),.50)'
+        : 'var(--tq-surface-elevated)',
+});
+
+const toggleKnobStyle = (enabled) => ({
+    transform: enabled ? 'translateX(1.5rem)' : 'translateX(0.25rem)',
+});
 
 const SettingsPanel = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +82,7 @@ const SettingsPanel = () => {
     const [isAlertVisible, setIsAlertVisible] = useState(false);
     const panelRef = useRef();
     const dropdownRef = useRef();
+    const bgInputRef = useRef();
 
     // Feedback Form Popup
     const [isFeedbackPopup, setIsFeedbackPopup] = useState(false);
@@ -96,17 +146,7 @@ const SettingsPanel = () => {
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (panelRef.current && !panelRef.current.contains(event.target)) {
-                const hasChanges =
-                    formState.userName !== settings.userName ||
-                    formState.userRole !== settings.userRole ||
-                    formState.userPortfolioUrl !== settings.userPortfolioUrl ||
-                    formState.searchEngine !== settings.searchEngine ||
-                    formState.weatherLocation !== settings.weatherLocation ||
-                    formState.theme !== settings.theme ||
-                    formState.hideSeconds !== settings.hideSeconds ||
-                    formState.use12Hour !== settings.use12Hour ||
-                    JSON.stringify(formState.socialProfiles) !== JSON.stringify(settings.socialProfiles) ||
-                    JSON.stringify(formState.bookmarks) !== JSON.stringify(settings.bookmarks);
+                const hasChanges = hasFormChanges(formState, settings);
 
                 if (hasChanges) {
                     handleAutoSave();
@@ -126,17 +166,7 @@ const SettingsPanel = () => {
     useEffect(() => {
         const handleEscKey = (event) => {
             if (event.key === 'Escape' && isOpen) {
-                const hasChanges =
-                    formState.userName !== settings.userName ||
-                    formState.userRole !== settings.userRole ||
-                    formState.userPortfolioUrl !== settings.userPortfolioUrl ||
-                    formState.searchEngine !== settings.searchEngine ||
-                    formState.weatherLocation !== settings.weatherLocation ||
-                    formState.theme !== settings.theme ||
-                    formState.hideSeconds !== settings.hideSeconds ||
-                    formState.use12Hour !== settings.use12Hour ||
-                    JSON.stringify(formState.socialProfiles) !== JSON.stringify(settings.socialProfiles) ||
-                    JSON.stringify(formState.bookmarks) !== JSON.stringify(settings.bookmarks);
+                const hasChanges = hasFormChanges(formState, settings);
 
                 if (hasChanges) {
                     handleAutoSave();
@@ -166,6 +196,52 @@ const SettingsPanel = () => {
             ...formState,
             [settingName]: newValue
         }));
+    };
+
+    // Instantly preview + persist visual preferences
+    const handleAppearanceChange = (field, value) => {
+        setFormState((prev) => ({ ...prev, [field]: value }));
+        dispatch(updateAppearance({ [field]: value }));
+    };
+
+    // Instantly preview + persist greeting preferences
+    const handleGreetingChange = (field, value) => {
+        setFormState((prev) => ({ ...prev, [field]: value }));
+        dispatch(updateGreeting({ [field]: value }));
+    };
+
+    // Update the custom theme and switch to it so the change is visible at once
+    const handleCustomThemeChange = (patch) => {
+        const nextCustomTheme = { ...(formState.customTheme || {}), ...patch };
+        setFormState((prev) => ({
+            ...prev,
+            customTheme: nextCustomTheme,
+            theme: CUSTOM_THEME_KEY,
+        }));
+        dispatch(updateCustomTheme(patch));
+        dispatch(updateTheme(CUSTOM_THEME_KEY));
+    };
+
+    const handleBackgroundUpload = (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            setError('Please choose an image file');
+            return;
+        }
+        if (file.size > 2.5 * 1024 * 1024) {
+            setError('Image is too large (max 2.5 MB)');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result === 'string') {
+                handleCustomThemeChange({ backgroundImage: reader.result });
+            }
+        };
+        reader.onerror = () => setError('Could not read image');
+        reader.readAsDataURL(file);
     };
 
     const Alert = ({ message }) => (
@@ -243,6 +319,19 @@ const SettingsPanel = () => {
             hideSeconds: formState.hideSeconds || false,
             use12Hour: formState.use12Hour || false
         }));
+        dispatch(updateAppearance({
+            fontFamily: formState.fontFamily || settings.fontFamily,
+            designStyle: formState.designStyle || settings.designStyle,
+            adaptiveLayout: formState.adaptiveLayout ?? settings.adaptiveLayout ?? true,
+            clockStyle: formState.clockStyle || settings.clockStyle || 'digital',
+            showQuickApps: formState.showQuickApps ?? settings.showQuickApps ?? true,
+        }));
+        dispatch(updateGreeting({
+            greetingEnabled: formState.greetingEnabled ?? true,
+            greetingMessage: formState.greetingMessage ?? '',
+            greetingName: formState.greetingName ?? '',
+        }));
+        dispatch(updateCustomTheme(formState.customTheme || settings.customTheme));
         dispatch(updateTheme(formState.theme || settings.theme || initialState.theme));
 
         if (formState.socialProfiles) {
@@ -301,6 +390,19 @@ const SettingsPanel = () => {
             hideSeconds: formState.hideSeconds,
             use12Hour: formState.use12Hour
         }));
+        dispatch(updateAppearance({
+            fontFamily: formState.fontFamily,
+            designStyle: formState.designStyle,
+            adaptiveLayout: formState.adaptiveLayout,
+            clockStyle: formState.clockStyle,
+            showQuickApps: formState.showQuickApps,
+        }));
+        dispatch(updateGreeting({
+            greetingEnabled: formState.greetingEnabled,
+            greetingMessage: formState.greetingMessage,
+            greetingName: formState.greetingName,
+        }));
+        dispatch(updateCustomTheme(formState.customTheme));
         dispatch(updateTheme(formState.theme || initialState.theme));
         dispatch(updateSocialProfiles(formState.socialProfiles));
         dispatch(updateBookmarks(formState.bookmarks));
@@ -321,6 +423,19 @@ const SettingsPanel = () => {
             use12Hour: initialState.use12Hour
         }));
         dispatch(updateTheme(initialState.theme));
+        dispatch(updateAppearance({
+            fontFamily: initialState.fontFamily,
+            designStyle: initialState.designStyle,
+            adaptiveLayout: initialState.adaptiveLayout,
+            clockStyle: initialState.clockStyle,
+            showQuickApps: initialState.showQuickApps,
+        }));
+        dispatch(updateGreeting({
+            greetingEnabled: initialState.greetingEnabled,
+            greetingMessage: initialState.greetingMessage,
+            greetingName: initialState.greetingName,
+        }));
+        dispatch(updateCustomTheme(initialState.customTheme));
         dispatch(updateSocialProfiles(initialState.socialProfiles));
         dispatch(updateBookmarks(initialState.bookmarks));
     };
@@ -343,7 +458,12 @@ const SettingsPanel = () => {
 
     const version = useExtensionVersion();
 
-    const isChrome = import.meta.env.VITE_BROWSER === 'chrome';
+    const customThemePreview = buildCustomTheme(formState.customTheme);
+    const themeOptions = [
+        ...THEME_LIST,
+        { ...customThemePreview, label: 'Custom', isDefault: false, isCustom: true },
+    ];
+    const currentCustomTheme = formState.customTheme || initialState.customTheme;
 
     /* ── Shared input styles (theme-aware) ─── */
     const inputStyle = {
@@ -436,7 +556,7 @@ const SettingsPanel = () => {
                         animate={{ x: 0, opacity: 1 }}
                         exit={{ x: '100%', opacity: 0 }}
                         transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                        className="fixed text-base inset-y-0 right-0 w-[420px] shadow-2xl z-[999] tq-glass"
+                        className="tq-settings-panel fixed text-base inset-y-0 right-0 shadow-2xl z-[999] tq-glass"
                         style={{
                             background: 'var(--tq-glass-bg)',
                             borderLeft: '1px solid var(--tq-border-1)',
@@ -539,12 +659,11 @@ const SettingsPanel = () => {
                                         <div className="flex items-center gap-2 mb-2">
                                             <Layout className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
                                             <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>
-                                                {!isChrome ? 'Weather & Search' : "Weather"}
+                                                Weather &amp; Search
                                             </h3>
                                         </div>
                                         <div className="space-y-3">
-                                            {!isChrome && (
-                                                <div className="relative w-full">
+                                            <div className="relative w-full">
                                                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--tq-text-muted)' }} />
                                                     <button
                                                         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -583,7 +702,7 @@ const SettingsPanel = () => {
                                                                 WebkitBackdropFilter: 'blur(40px)',
                                                             }}
                                                         >
-                                                            {["Google", "Bing", "DuckDuckGo"].map((engine) => (
+                                                            {SEARCH_ENGINES.map((engine) => (
                                                                 <li
                                                                     key={engine}
                                                                     onClick={() => {
@@ -610,7 +729,6 @@ const SettingsPanel = () => {
                                                         </ul>
                                                     )}
                                                 </div>
-                                            )}
 
                                             <div className="relative">
                                                 <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--tq-text-muted)' }} />
@@ -639,7 +757,7 @@ const SettingsPanel = () => {
                                             <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Theme Appearance</h3>
                                         </div>
                                         <div className="grid grid-cols-3 gap-2">
-                                            {THEME_LIST.map((theme) => {
+                                            {themeOptions.map((theme) => {
                                                 const isSelected = (formState.theme || initialState.theme) === theme.key;
                                                 return (
                                                     <button
@@ -650,7 +768,7 @@ const SettingsPanel = () => {
                                                             dispatch(updateTheme(theme.key));
                                                         }}
                                                         className="rounded-xl p-2 transition-all cursor-pointer"
-                                                        title={`Switch to ${theme.name} theme`}
+                                                        title={`Switch to ${theme.label} theme`}
                                                         style={{
                                                             border: isSelected
                                                                 ? `2px solid var(--tq-accent)`
@@ -694,13 +812,443 @@ const SettingsPanel = () => {
                                         </div>
                                     </motion.div>
 
+                                    {/* ── Dynamic Theme Builder ── */}
+                                    <motion.div
+                                        initial={{ y: 20, opacity: 0 }}
+                                        animate={{ y: 0, opacity: 1 }}
+                                        transition={{ delay: 0.13 }}
+                                        className="space-y-4"
+                                    >
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <Palette className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
+                                            <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Dynamic Theme</h3>
+                                            <span
+                                                className="ml-auto px-2 py-0.5 rounded-full text-[8.5px] font-bold uppercase tracking-wider"
+                                                style={{
+                                                    background: 'rgba(var(--tq-accent-rgb),.12)',
+                                                    color: 'var(--tq-accent)',
+                                                    border: '1px solid rgba(var(--tq-accent-rgb),.25)',
+                                                }}
+                                            >
+                                                Custom
+                                            </span>
+                                        </div>
+                                        <p className="text-[11px] leading-snug -mt-2" style={{ color: 'var(--tq-text-muted)' }}>
+                                            Pick a palette or set your own accent colours and background photo.
+                                        </p>
+
+                                        {/* Curated palettes */}
+                                        <div className="flex flex-wrap gap-2">
+                                            {CUSTOM_PALETTES.map((palette) => {
+                                                const isActive =
+                                                    (currentCustomTheme.accent || '').toLowerCase() === palette.accent &&
+                                                    (currentCustomTheme.secondary || '').toLowerCase() === palette.secondary;
+                                                return (
+                                                    <button
+                                                        key={palette.id}
+                                                        type="button"
+                                                        title={`Apply ${palette.label} palette`}
+                                                        onClick={() => handleCustomThemeChange({ accent: palette.accent, secondary: palette.secondary })}
+                                                        className="flex items-center gap-1.5 rounded-full pl-1.5 pr-3 py-1 text-[11px] font-medium transition-all cursor-pointer"
+                                                        style={{
+                                                            background: isActive ? 'var(--tq-surface-elevated)' : 'var(--tq-surface-3)',
+                                                            border: isActive ? '1px solid var(--tq-accent)' : '1px solid var(--tq-border-1)',
+                                                            color: isActive ? 'var(--tq-text-primary)' : 'var(--tq-text-secondary)',
+                                                        }}
+                                                    >
+                                                        <span
+                                                            className="h-4 w-4 rounded-full"
+                                                            style={{ background: `linear-gradient(135deg, ${palette.accent}, ${palette.secondary})` }}
+                                                        />
+                                                        {palette.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Colour pickers */}
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <label
+                                                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 cursor-pointer"
+                                                style={rowStyle}
+                                                title="Choose primary accent colour"
+                                            >
+                                                <input
+                                                    type="color"
+                                                    value={currentCustomTheme.accent || '#8b5cf6'}
+                                                    onChange={(e) => handleCustomThemeChange({ accent: e.target.value })}
+                                                    className="h-8 w-8 rounded-lg cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                                                    aria-label="Primary accent colour"
+                                                />
+                                                <span className="min-w-0">
+                                                    <span className="block text-[11px] font-semibold" style={{ color: 'var(--tq-text-primary)' }}>Primary accent</span>
+                                                    <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--tq-text-muted)' }}>
+                                                        {(currentCustomTheme.accent || '#8b5cf6').toUpperCase()}
+                                                    </span>
+                                                </span>
+                                            </label>
+                                            <label
+                                                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 cursor-pointer"
+                                                style={rowStyle}
+                                                title="Choose secondary accent colour"
+                                            >
+                                                <input
+                                                    type="color"
+                                                    value={currentCustomTheme.secondary || '#22d3ee'}
+                                                    onChange={(e) => handleCustomThemeChange({ secondary: e.target.value })}
+                                                    className="h-8 w-8 rounded-lg cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                                                    aria-label="Secondary accent colour"
+                                                />
+                                                <span className="min-w-0">
+                                                    <span className="block text-[11px] font-semibold" style={{ color: 'var(--tq-text-primary)' }}>Secondary accent</span>
+                                                    <span className="block text-[10px] uppercase tracking-wider" style={{ color: 'var(--tq-text-muted)' }}>
+                                                        {(currentCustomTheme.secondary || '#22d3ee').toUpperCase()}
+                                                    </span>
+                                                </span>
+                                            </label>
+                                        </div>
+
+                                        {/* Custom background image */}
+                                        <div className="space-y-2">
+                                            <div className="flex gap-2">
+                                                <div className="relative flex-1 min-w-0">
+                                                    <ImageIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--tq-text-muted)' }} />
+                                                    <input
+                                                        type="url"
+                                                        value={(currentCustomTheme.backgroundImage || '').startsWith('data:') ? '' : (currentCustomTheme.backgroundImage || '')}
+                                                        onChange={(e) => handleCustomThemeChange({ backgroundImage: e.target.value })}
+                                                        placeholder="Background image URL"
+                                                        className="w-full pl-9 pr-3 py-2 rounded-xl text-[12px] focus:outline-none focus:border-[var(--tq-accent)]/50 transition-all"
+                                                        style={inputStyle}
+                                                        data-no-theme-transition="true"
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => bgInputRef.current?.click()}
+                                                    className="px-3 py-2 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition-all"
+                                                    style={{
+                                                        background: 'var(--tq-surface-3)',
+                                                        border: '1px solid var(--tq-border-1)',
+                                                        color: 'var(--tq-text-primary)',
+                                                    }}
+                                                    title="Upload background image"
+                                                >
+                                                    <Upload className="w-3.5 h-3.5" />
+                                                    Upload
+                                                </button>
+                                                <input
+                                                    ref={bgInputRef}
+                                                    type="file"
+                                                    accept="image/*"
+                                                    className="hidden"
+                                                    onChange={handleBackgroundUpload}
+                                                />
+                                            </div>
+                                            {currentCustomTheme.backgroundImage ? (
+                                                <div className="flex items-center justify-between gap-2 text-[10.5px]" style={{ color: 'var(--tq-text-muted)' }}>
+                                                    <span className="truncate">
+                                                        {currentCustomTheme.backgroundImage.startsWith('data:')
+                                                            ? 'Custom image uploaded'
+                                                            : 'Background image URL set'}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCustomThemeChange({ backgroundImage: '' })}
+                                                        className="underline cursor-pointer shrink-0"
+                                                        style={{ color: 'var(--tq-accent)' }}
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <p className="text-[10px] leading-snug" style={{ color: 'var(--tq-text-muted)' }}>
+                                                    PNG, JPG or WebP up to 2.5 MB. The Custom theme previews changes instantly.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </motion.div>
+
+                                    {/* ── Typography ── */}
+                                    <motion.div
+                                        initial={{ y: 20, opacity: 0 }}
+                                        animate={{ y: 0, opacity: 1 }}
+                                        transition={{ delay: 0.135 }}
+                                        className="space-y-4"
+                                    >
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <Type className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
+                                            <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Typography</h3>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {FONT_OPTIONS.map((font) => {
+                                                const isSelected = (formState.fontFamily || DEFAULT_FONT) === font.key;
+                                                return (
+                                                    <button
+                                                        key={font.key}
+                                                        type="button"
+                                                        title={`Use ${font.label}`}
+                                                        onClick={() => handleAppearanceChange('fontFamily', font.key)}
+                                                        className="relative rounded-xl p-3 text-left transition-all cursor-pointer overflow-hidden"
+                                                        style={{
+                                                            border: isSelected
+                                                                ? '2px solid var(--tq-accent)'
+                                                                : '1px solid var(--tq-border-1)',
+                                                            background: isSelected
+                                                                ? 'var(--tq-surface-elevated)'
+                                                                : 'var(--tq-surface-3)',
+                                                            boxShadow: isSelected
+                                                                ? '0 0 12px var(--tq-accent-glow)'
+                                                                : 'none',
+                                                        }}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span
+                                                                className="text-2xl leading-none"
+                                                                style={{ fontFamily: font.family, color: 'var(--tq-text-primary)' }}
+                                                            >
+                                                                Aa
+                                                            </span>
+                                                            {isSelected && (
+                                                                <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--tq-accent)' }} />
+                                                            )}
+                                                        </div>
+                                                        <p className="mt-2 text-[12px] font-semibold truncate" style={{ color: 'var(--tq-text-primary)' }}>
+                                                            {font.label}
+                                                        </p>
+                                                        <p className="text-[10px] truncate opacity-60" style={{ color: 'var(--tq-text-secondary)' }}>
+                                                            {font.description}
+                                                        </p>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </motion.div>
+
+                                    {/* ── Design Style & Adaptive Layout ── */}
+                                    <motion.div
+                                        initial={{ y: 20, opacity: 0 }}
+                                        animate={{ y: 0, opacity: 1 }}
+                                        transition={{ delay: 0.14 }}
+                                        className="space-y-4"
+                                    >
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <Sparkles className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
+                                            <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Design &amp; Layout</h3>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {DESIGN_STYLES.map((style) => {
+                                                const isSelected = resolveDesignStyle(formState.designStyle) === style.key;
+                                                return (
+                                                    <button
+                                                        key={style.key}
+                                                        type="button"
+                                                        title={`Use ${style.label}`}
+                                                        onClick={() => handleAppearanceChange('designStyle', style.key)}
+                                                        className="rounded-xl p-2.5 text-left transition-all cursor-pointer"
+                                                        style={{
+                                                            border: isSelected
+                                                                ? '2px solid var(--tq-accent)'
+                                                                : '1px solid var(--tq-border-1)',
+                                                            background: isSelected
+                                                                ? 'var(--tq-surface-elevated)'
+                                                                : 'var(--tq-surface-3)',
+                                                            boxShadow: isSelected
+                                                                ? '0 0 12px var(--tq-accent-glow)'
+                                                                : 'none',
+                                                        }}
+                                                    >
+                                                        <div
+                                                            className="relative h-9 w-full rounded-lg overflow-hidden"
+                                                            style={{
+                                                                background: style.key === 'fluid'
+                                                                    ? 'linear-gradient(120deg, rgba(var(--tq-accent-rgb), .55), rgba(var(--tq-accent-sec-rgb), .45), rgba(255,255,255,.18))'
+                                                                    : 'linear-gradient(135deg, var(--tq-surface-elevated), var(--tq-surface-3))',
+                                                                border: '1px solid var(--tq-border-1)',
+                                                            }}
+                                                        >
+                                                            {style.key === 'fluid' && (
+                                                                <>
+                                                                    <span
+                                                                        className="absolute -left-2 -top-3 h-10 w-10 rounded-full"
+                                                                        style={{ background: 'var(--tq-accent)', filter: 'blur(10px)', opacity: 0.7 }}
+                                                                    />
+                                                                    <span
+                                                                        className="absolute -bottom-4 right-1 h-10 w-10 rounded-full"
+                                                                        style={{ background: 'var(--tq-accent-secondary)', filter: 'blur(11px)', opacity: 0.65 }}
+                                                                    />
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <p
+                                                            className="mt-1.5 text-[11px] font-medium flex items-center justify-between gap-1"
+                                                            style={{ color: 'var(--tq-text-primary)' }}
+                                                        >
+                                                            <span className="truncate">{style.label}</span>
+                                                            {isSelected && (
+                                                                <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--tq-accent)' }} />
+                                                            )}
+                                                        </p>
+                                                        <p className="text-[9.5px] leading-snug opacity-60" style={{ color: 'var(--tq-text-secondary)' }}>
+                                                            {style.description}
+                                                        </p>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div
+                                            className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl"
+                                            style={rowStyle}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <Monitor className="w-4 h-4 shrink-0" style={{ color: 'var(--tq-accent)' }} />
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-medium" style={{ color: 'var(--tq-text-primary)' }}>
+                                                        Adaptive desktop layout
+                                                    </p>
+                                                    <p className="text-[10.5px] leading-snug" style={{ color: 'var(--tq-text-muted)' }}>
+                                                        Auto-scales for laptop, desktop, ultrawide &amp; 4K screens
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={formState.adaptiveLayout !== false}
+                                                aria-label="Toggle adaptive desktop layout"
+                                                onClick={() => handleAppearanceChange('adaptiveLayout', formState.adaptiveLayout === false)}
+                                                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                                                style={toggleTrackStyle(formState.adaptiveLayout !== false)}
+                                            >
+                                                <span
+                                                    className="inline-block h-5 w-5 transform rounded-full bg-white transition-transform"
+                                                    style={toggleKnobStyle(formState.adaptiveLayout !== false)}
+                                                />
+                                            </button>
+                                        </div>
+                                    </motion.div>
+
+                                    {/* ── Greeting & Shortcuts ── */}
+                                    <motion.div
+                                        initial={{ y: 20, opacity: 0 }}
+                                        animate={{ y: 0, opacity: 1 }}
+                                        transition={{ delay: 0.145 }}
+                                        className="space-y-4"
+                                    >
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <MessageSquare className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
+                                            <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Greeting &amp; Shortcuts</h3>
+                                        </div>
+
+                                        <div
+                                            className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl"
+                                            style={rowStyle}
+                                        >
+                                            <span className="text-sm font-medium" style={{ color: 'var(--tq-text-primary)' }}>
+                                                Show personalized greeting
+                                            </span>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={formState.greetingEnabled !== false}
+                                                aria-label="Toggle greeting"
+                                                onClick={() => handleGreetingChange('greetingEnabled', formState.greetingEnabled === false)}
+                                                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                                                style={toggleTrackStyle(formState.greetingEnabled !== false)}
+                                            >
+                                                <span
+                                                    className="inline-block h-5 w-5 transform rounded-full bg-white transition-transform"
+                                                    style={toggleKnobStyle(formState.greetingEnabled !== false)}
+                                                />
+                                            </button>
+                                        </div>
+
+                                        <div className="relative group">
+                                            <MessageSquare className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--tq-text-muted)' }} />
+                                            <input
+                                                type="text"
+                                                value={formState.greetingMessage || ''}
+                                                onChange={(e) => handleGreetingChange('greetingMessage', e.target.value)}
+                                                placeholder="Greeting message (blank = time-based)"
+                                                className={inputClass}
+                                                style={inputStyle}
+                                                data-no-theme-transition="true"
+                                            />
+                                        </div>
+                                        <div className="relative group">
+                                            <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--tq-text-muted)' }} />
+                                            <input
+                                                type="text"
+                                                value={formState.greetingName || ''}
+                                                onChange={(e) => handleGreetingChange('greetingName', e.target.value)}
+                                                placeholder="Your name (optional)"
+                                                className={inputClass}
+                                                style={inputStyle}
+                                                data-no-theme-transition="true"
+                                            />
+                                        </div>
+
+                                        <div
+                                            className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl"
+                                            style={rowStyle}
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-medium" style={{ color: 'var(--tq-text-primary)' }}>
+                                                    Show app shortcuts
+                                                </p>
+                                                <p className="text-[10.5px] leading-snug" style={{ color: 'var(--tq-text-muted)' }}>
+                                                    Gmail, Docs, Drive, Calendar, YouTube, Maps &amp; WhatsApp
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={formState.showQuickApps !== false}
+                                                aria-label="Toggle app shortcuts"
+                                                onClick={() => handleAppearanceChange('showQuickApps', formState.showQuickApps === false)}
+                                                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                                                style={toggleTrackStyle(formState.showQuickApps !== false)}
+                                            >
+                                                <span
+                                                    className="inline-block h-5 w-5 transform rounded-full bg-white transition-transform"
+                                                    style={toggleKnobStyle(formState.showQuickApps !== false)}
+                                                />
+                                            </button>
+                                        </div>
+                                    </motion.div>
+
                                     {/* Clock */}
                                     <div className="space-y-4">
                                         <div className="flex items-center gap-2 mb-2">
                                             <Clock3 className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--tq-accent)' }} />
                                             <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70" style={{ color: 'var(--tq-text-primary)' }}>Clock Preferences</h3>
                                         </div>
-                                        <div className="flex flex-row gap-3">
+                                        <div className="flex flex-row gap-2">
+                                            {[
+                                                { key: 'digital', label: 'Digital' },
+                                                { key: 'analog', label: 'Analog' },
+                                            ].map(({ key, label }) => {
+                                                const isSelected = (formState.clockStyle || 'digital') === key;
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        type="button"
+                                                        onClick={() => handleAppearanceChange('clockStyle', key)}
+                                                        className="flex-1 px-3 py-2 rounded-xl text-sm font-medium transition-all cursor-pointer"
+                                                        style={{
+                                                            background: isSelected ? 'rgba(var(--tq-accent-rgb), .12)' : 'var(--tq-surface-3)',
+                                                            border: isSelected ? '1px solid var(--tq-accent)' : '1px solid var(--tq-border-1)',
+                                                            color: isSelected ? 'var(--tq-accent)' : 'var(--tq-text-secondary)',
+                                                            boxShadow: isSelected ? '0 0 12px var(--tq-accent-glow)' : 'none',
+                                                        }}
+                                                    >
+                                                        {label} clock
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="flex flex-row flex-wrap gap-3">
                                             {/* 12-hour format */}
                                             <div
                                                 className="flex items-center gap-3 px-4 py-2.5 rounded-xl"

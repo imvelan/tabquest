@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Cloud, WifiOff, MapPin, AlertCircle } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Cloud, WifiOff, MapPin, AlertCircle, Droplets, RefreshCw } from 'lucide-react';
 import { OPENWEATHER_API_URL, WEATHER_CACHE_DURATION } from '../utils/constants';
 import { useSelector } from 'react-redux';
 
@@ -64,16 +65,18 @@ const Weather = () => {
     localStorage.setItem(getCacheKey(), JSON.stringify(cacheData));
   };
 
-  const fetchWeatherInfo = async () => {
+  const fetchWeatherInfo = async (force = false) => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const cachedData = getCache();
-      if (cachedData) {
-        setWeatherData(cachedData);
-        setIsLoading(false);
-        return;
+      if (!force) {
+        const cachedData = getCache();
+        if (cachedData) {
+          setWeatherData(cachedData);
+          setIsLoading(false);
+          return;
+        }
       }
 
       const result = await fetch(API_URL);
@@ -83,11 +86,17 @@ const Weather = () => {
       setWeatherData(data);
       setCache(data);
     } catch (err) {
-      setError(err.message);
+      if (force) return; // keep showing the last known weather on a failed refresh
+      setError(err?.message === 'City not found' ? 'City not found' : 'Weather unavailable');
       setWeatherData(null);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const refreshWeather = () => {
+    localStorage.removeItem(getCacheKey());
+    fetchWeatherInfo(true);
   };
 
   useEffect(() => {
@@ -104,7 +113,11 @@ const Weather = () => {
   }, []);
 
   useEffect(() => {
-    if (isOnline) fetchWeatherInfo();
+    if (!isOnline) return undefined;
+    fetchWeatherInfo();
+    // Keep the widget live — refresh every 30 minutes while the tab is open
+    const refreshTimer = setInterval(() => fetchWeatherInfo(true), 30 * 60 * 1000);
+    return () => clearInterval(refreshTimer);
   }, [city, isOnline]);
 
   const kelvinToCelsius = (kelvin) => {
@@ -152,19 +165,31 @@ const Weather = () => {
     if (error) {
       return (
         <div
-          className="flex w-[160px] m-auto justify-center items-center gap-2 text-sm p-2 rounded-md"
+          className="flex w-fit m-auto items-center gap-2 text-sm px-3 py-1.5 rounded-full"
           style={{
-            background: 'var(--tq-danger)',
-            color: '#ffffff',
+            background: 'rgba(239,68,68,0.10)',
+            border: '1px solid rgba(239,68,68,0.28)',
+            color: 'var(--tq-text-secondary)',
           }}
+          role="status"
         >
-          <AlertCircle size={16} />
-          {error}
+          <AlertCircle size={15} style={{ color: 'var(--tq-danger)' }} />
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={refreshWeather}
+            className="flex items-center justify-center rounded-full p-1 transition-colors cursor-pointer"
+            style={{ color: 'var(--tq-text-muted)' }}
+            title="Retry weather"
+            aria-label="Retry weather"
+          >
+            <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
+          </button>
         </div>
       );
     }
 
-    if (isLoading) {
+    if (isLoading && !weatherData) {
       return (
         <div className="text-center" style={{ color: 'var(--tq-text-secondary)' }}>
           Loading weather...
@@ -176,19 +201,56 @@ const Weather = () => {
       return null;
     }
 
+    const condition =
+      weatherData?.weather?.[0]?.description || weatherData?.weather?.[0]?.main || '';
+    const humidity = weatherData?.main?.humidity;
+
     return (
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Cloud className="w-6 h-6" style={{ color: 'var(--tq-text-primary)' }} />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Cloud className="w-6 h-6 shrink-0" style={{ color: 'var(--tq-text-primary)' }} />
           <span className="text-lg font-semibold" style={{ color: 'var(--tq-text-primary)' }}>
             {kelvinToCelsius(weatherData?.main?.temp)}°
           </span>
+          {condition && (
+            <span
+              className="text-sm capitalize truncate"
+              style={{ color: 'var(--tq-text-secondary)' }}
+              title={condition}
+            >
+              {condition}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <MapPin className="w-5 h-5" style={{ color: 'var(--tq-text-primary)' }} />
-          <span className="text-sm font-semibold" style={{ color: 'var(--tq-text-primary)' }}>
-            {weatherData?.name}, {weatherData?.sys?.country}
-          </span>
+        <div className="flex items-center gap-3">
+          {humidity !== undefined && humidity !== null && (
+            <span
+              className="flex items-center gap-1 text-sm font-medium"
+              style={{ color: 'var(--tq-text-secondary)' }}
+              title="Humidity"
+            >
+              <Droplets size={15} style={{ color: 'var(--tq-accent)' }} />
+              {humidity}%
+            </span>
+          )}
+          <div className="flex items-center gap-1.5">
+            <MapPin className="w-4 h-4" style={{ color: 'var(--tq-text-primary)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--tq-text-primary)' }}>
+              {weatherData?.name}, {weatherData?.sys?.country}
+            </span>
+          </div>
+          <motion.button
+            type="button"
+            onClick={refreshWeather}
+            className="flex items-center justify-center rounded-full p-1.5 transition-colors cursor-pointer"
+            style={{ color: 'var(--tq-text-muted)' }}
+            whileHover={{ scale: 1.12, color: 'var(--tq-accent)' }}
+            whileTap={{ scale: 0.9 }}
+            title="Refresh weather"
+            aria-label="Refresh weather"
+          >
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+          </motion.button>
         </div>
       </div>
     );

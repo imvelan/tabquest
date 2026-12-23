@@ -30,6 +30,19 @@ const defaultSettings = {
     weatherLocation: "Chennai",
     hideSeconds: false,
     use12Hour: false,
+    fontFamily: "anthropic_sans",
+    designStyle: "classic",
+    adaptiveLayout: true,
+    clockStyle: "digital",
+    greetingEnabled: true,
+    greetingMessage: "",
+    greetingName: "",
+    showQuickApps: true,
+    customTheme: {
+        accent: "#8b5cf6",
+        secondary: "#22d3ee",
+        backgroundImage: "",
+    },
     socialProfiles: {
         linkedin: "https://www.linkedin.com/",
         github: "https://github.com/tabquest",
@@ -55,6 +68,10 @@ const storedSettings = loadFromLocalStorage();
 const initialState = {
     ...defaultSettings,
     ...(storedSettings || {}),
+    customTheme: {
+        ...defaultSettings.customTheme,
+        ...(storedSettings?.customTheme || {}),
+    },
 };
 
 // Use the centralized resolver from themes.js
@@ -74,11 +91,15 @@ const settingsSlice = createSlice({
             saveToLocalStorage(state);
         },
         updateSearchPreferences: (state, action) => {
-            const { searchEngine, weatherLocation } = action.payload;
-            state.searchEngine = searchEngine;
-            state.weatherLocation = weatherLocation;
-            state.hideSeconds = action.payload.hideSeconds ?? state.hideSeconds;
-            state.use12Hour = action.payload.use12Hour ?? state.use12Hour;
+            const { searchEngine, weatherLocation } = action.payload || {};
+            if (searchEngine !== undefined) state.searchEngine = searchEngine;
+            if (weatherLocation !== undefined) state.weatherLocation = weatherLocation;
+            if (action.payload?.hideSeconds !== undefined) {
+                state.hideSeconds = action.payload.hideSeconds;
+            }
+            if (action.payload?.use12Hour !== undefined) {
+                state.use12Hour = action.payload.use12Hour;
+            }
             saveToLocalStorage(state);
         },
         updateSocialProfiles: (state, action) => {
@@ -97,6 +118,29 @@ const settingsSlice = createSlice({
             state.theme = resolveThemeKey(action.payload || defaultSettings.theme);
             saveToLocalStorage(state);
         },
+        updateAppearance: (state, action) => {
+            const { fontFamily, designStyle, adaptiveLayout, clockStyle, showQuickApps } = action.payload || {};
+            if (fontFamily !== undefined) state.fontFamily = fontFamily;
+            if (designStyle !== undefined) state.designStyle = designStyle;
+            if (adaptiveLayout !== undefined) state.adaptiveLayout = adaptiveLayout;
+            if (clockStyle !== undefined) state.clockStyle = clockStyle;
+            if (showQuickApps !== undefined) state.showQuickApps = showQuickApps;
+            saveToLocalStorage(state);
+        },
+        updateGreeting: (state, action) => {
+            const { greetingEnabled, greetingMessage, greetingName } = action.payload || {};
+            if (greetingEnabled !== undefined) state.greetingEnabled = greetingEnabled;
+            if (greetingMessage !== undefined) state.greetingMessage = greetingMessage;
+            if (greetingName !== undefined) state.greetingName = greetingName;
+            saveToLocalStorage(state);
+        },
+        updateCustomTheme: (state, action) => {
+            state.customTheme = {
+                ...state.customTheme,
+                ...(action.payload || {}),
+            };
+            saveToLocalStorage(state);
+        },
     },
 });
 
@@ -106,6 +150,9 @@ export const {
     updateSocialProfiles,
     updateBookmarks,
     updateTheme,
+    updateAppearance,
+    updateGreeting,
+    updateCustomTheme,
 } = settingsSlice.actions;
 
 export default settingsSlice.reducer;

@@ -217,7 +217,7 @@ export const THEMES = {
   /* ── 5. Arctic Frost ────────────────────────────────────────── */
   arctic_frost: {
     key: 'arctic_frost',
-    label: 'arctic_frost',
+    label: 'Arctic Frost',
     bgGradient: 'from-[#0f172a] via-[#1e293b] to-[#0f172a]',
     preview: ['#0f172a', '#1e293b', '#0f172a'],
     tokens: {
@@ -317,9 +317,101 @@ export const THEMES = {
   },
 };
 
+// ─── Custom (Dynamic) Theme ─────────────────────────────────────────
+
+export const CUSTOM_THEME_KEY = 'custom';
+
+/** Curated colour palettes for the dynamic theme builder */
+export const CUSTOM_PALETTES = [
+  { id: 'emerald', label: 'Emerald', accent: '#10b981', secondary: '#3b82f6' },
+  { id: 'violet', label: 'Violet', accent: '#8b5cf6', secondary: '#ec4899' },
+  { id: 'sunset', label: 'Sunset', accent: '#fb7185', secondary: '#f59e0b' },
+  { id: 'ocean', label: 'Ocean', accent: '#38bdf8', secondary: '#6366f1' },
+  { id: 'lime', label: 'Lime', accent: '#a3e635', secondary: '#22d3ee' },
+  { id: 'amber', label: 'Amber', accent: '#f59e0b', secondary: '#ef4444' },
+];
+
+const normalizeHex = (value, fallback) => {
+  if (typeof value !== 'string') return fallback;
+  let hex = value.trim();
+  if (!hex.startsWith('#')) hex = `#${hex}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(hex)) {
+    hex = `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`;
+  }
+  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toLowerCase() : fallback;
+};
+
+export const hexToRgb = (hex, fallback = '139,92,246') => {
+  const normalized = normalizeHex(hex, null);
+  if (!normalized) return fallback;
+  return [
+    parseInt(normalized.slice(1, 3), 16),
+    parseInt(normalized.slice(3, 5), 16),
+    parseInt(normalized.slice(5, 7), 16),
+  ].join(',');
+};
+
+/**
+ * Build a complete token map for a user-defined theme.
+ * Falls back to the default custom palette for any invalid value.
+ */
+export const buildCustomTheme = ({ accent, secondary } = {}) => {
+  const accentHex = normalizeHex(accent, '#8b5cf6');
+  const secondaryHex = normalizeHex(secondary, '#22d3ee');
+  const a = hexToRgb(accentHex);
+  const s = hexToRgb(secondaryHex);
+  const rgba = (rgb, alpha) => `rgba(${rgb},${alpha})`;
+  const base = THEMES.midnight_default.tokens;
+
+  return {
+    key: CUSTOM_THEME_KEY,
+    label: 'Custom',
+    bgGradient: 'from-gray-900 via-slate-900 to-black',
+    preview: [accentHex, '#0f172a', secondaryHex],
+    isDefault: false,
+    isCustom: true,
+    accents: { accent: accentHex, secondary: secondaryHex },
+    tokens: {
+      ...base,
+      '--tq-accent': accentHex,
+      '--tq-accent-rgb': a,
+      '--tq-accent-glow': rgba(a, 0.35),
+      '--tq-accent-secondary': secondaryHex,
+      '--tq-accent-sec-rgb': s,
+
+      '--tq-surface-1': rgba(a, 0.1),
+      '--tq-surface-2': rgba(a, 0.06),
+      '--tq-surface-3': rgba(a, 0.04),
+      '--tq-surface-elevated': rgba(a, 0.1),
+      '--tq-surface-overlay': 'rgba(10,12,24,0.95)',
+
+      '--tq-border-1': rgba(a, 0.16),
+      '--tq-border-2': rgba(a, 0.3),
+
+      '--tq-glass-bg': rgba(a, 0.07),
+      '--tq-glass-border': rgba(a, 0.2),
+      '--tq-glass-sheen': 'inset 0 1px 1px rgba(255,255,255,.16)',
+
+      '--tq-progress-year': accentHex,
+      '--tq-progress-day': secondaryHex,
+
+      '--tq-search-bg': rgba(a, 0.05),
+      '--tq-search-border': rgba(a, 0.22),
+      '--tq-search-accent': accentHex,
+
+      '--tq-hover-bg': rgba(a, 0.12),
+
+      '--tq-scrollbar-thumb': rgba(a, 0.22),
+
+      '--tq-gradient-subtle': `linear-gradient(135deg, ${rgba(a, 0.06)}, ${rgba(s, 0.06)})`,
+      '--tq-gradient-glass': `linear-gradient(135deg, ${rgba(a, 0.12)} 0%, transparent 50%, ${rgba(s, 0.1)} 100%)`,
+    },
+  };
+};
+
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-/** Ordered array for the settings grid */
+/** Ordered array for the curated settings grid */
 export const THEME_LIST = Object.values(THEMES);
 
 /** Resolve legacy theme keys to their new equivalents */
@@ -337,7 +429,7 @@ const LEGACY_ALIASES = {
 };
 
 export const resolveThemeKey = (key) => {
-  if (THEMES[key]) return key;
+  if (key === CUSTOM_THEME_KEY || THEMES[key]) return key;
   return LEGACY_ALIASES[key] || 'midnight_default';
 };
 

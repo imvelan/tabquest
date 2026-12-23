@@ -88,7 +88,7 @@ const ToolsPanel = () => {
 
             {/* Panel Container */}
             <motion.div
-              className="relative w-[1200px] h-[800px] rounded-2xl shadow-2xl overflow-hidden tq-glass"
+              className="tq-tools-panel relative rounded-2xl shadow-2xl overflow-hidden tq-glass"
               style={{
                 background: 'var(--tq-surface-1)',
               }}

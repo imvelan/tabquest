@@ -52,14 +52,14 @@ const BookmarkBar = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6 }}
-      className="py-8 left-0 right-0 mx-auto w-fit px-4"
+      className="tq-bookmark-bar py-8 left-0 right-0 mx-auto w-fit px-4"
       style={{
         minWidth: 'min(90vw, 320px)',
         maxWidth: 'min(90vw, 1200px)',
       }}
     >
       <motion.div
-        className="relative rounded-2xl py-5 px-8 shadow-lg tq-glass overflow-hidden"
+        className="tq-bookmark-card relative rounded-2xl py-5 px-8 shadow-lg tq-glass overflow-hidden"
         style={{
           background: 'var(--tq-glass-bg)',
         }}
@@ -73,7 +73,7 @@ const BookmarkBar = () => {
         />
 
         <div
-          className="relative grid auto-cols-min gap-7 z-10"
+          className="tq-bookmark-grid relative grid auto-cols-min gap-7 z-10"
           style={{
             gridTemplateColumns: `repeat(${bookmarks.length}, minmax(60px, 1fr))`,
             width: 'fit-content',
