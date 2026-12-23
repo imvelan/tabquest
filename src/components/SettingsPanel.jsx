@@ -17,8 +17,10 @@ import {
     updateTheme,
     updateAppearance,
     updateGreeting,
-    updateCustomTheme
+    updateCustomTheme,
+    saveSettingsToStorage
 } from '../utils/redux/settingsSlice';
+import { mergePersistedSettings } from '../utils/settingsSync';
 import { FEEDBACK_PROMPT_INTERVAL, initialState } from '../utils/constants';
 import useExtensionVersion from '../utils/hooks/useExtensionVersion';
 
@@ -72,6 +74,73 @@ const toggleKnobStyle = (enabled) => ({
     transform: enabled ? 'translateX(1.5rem)' : 'translateX(0.25rem)',
 });
 
+const MAX_BACKGROUND_UPLOAD_BYTES = 2.5 * 1024 * 1024;
+const ALLOWED_BACKGROUND_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const BACKGROUND_MAX_WIDTH = 1920;
+const BACKGROUND_MAX_HEIGHT = 1080;
+const BACKGROUND_MAX_DATA_URL_LENGTH = 1_500_000;
+const BACKGROUND_QUALITY_START = 0.84;
+const BACKGROUND_QUALITY_MIN = 0.4;
+
+/**
+ * Decode, resize and compress an uploaded background so it comfortably fits
+ * in localStorage. The compressed WebP data URL is what gets persisted.
+ */
+const optimizeBackgroundImage = (file) =>
+    new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const image = new Image();
+        const cleanup = () => URL.revokeObjectURL(objectUrl);
+
+        image.onload = () => {
+            try {
+                const scale = Math.min(
+                    1,
+                    BACKGROUND_MAX_WIDTH / image.naturalWidth,
+                    BACKGROUND_MAX_HEIGHT / image.naturalHeight
+                );
+                const width = Math.max(1, Math.round(image.naturalWidth * scale));
+                const height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) throw new Error('Could not process image');
+
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(image, 0, 0, width, height);
+
+                let quality = BACKGROUND_QUALITY_START;
+                let dataUrl = canvas.toDataURL('image/webp', quality);
+                while (
+                    dataUrl.length > BACKGROUND_MAX_DATA_URL_LENGTH &&
+                    quality > BACKGROUND_QUALITY_MIN
+                ) {
+                    quality = Math.max(BACKGROUND_QUALITY_MIN, quality - 0.1);
+                    dataUrl = canvas.toDataURL('image/webp', quality);
+                }
+
+                if (dataUrl.length > BACKGROUND_MAX_DATA_URL_LENGTH) {
+                    throw new Error('Image is too large to save. Try a smaller image.');
+                }
+                resolve(dataUrl);
+            } catch (err) {
+                reject(err);
+            } finally {
+                cleanup();
+            }
+        };
+
+        image.onerror = () => {
+            cleanup();
+            reject(new Error('Could not read image'));
+        };
+
+        image.src = objectUrl;
+    });
+
 const SettingsPanel = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -111,9 +180,17 @@ const SettingsPanel = () => {
         setIsFeedbackPopup(true);
     };
 
-    // Reset form state when settings change
+    // Sync only fields that changed in persisted settings so instant previews
+    // (fonts, themes, etc.) never discard unsaved profile/bookmark drafts.
+    const previousSettingsRef = useRef(settings);
     useEffect(() => {
-        setFormState(settings);
+        const previousSettings = previousSettingsRef.current;
+        previousSettingsRef.current = settings;
+        if (previousSettings === settings) return;
+
+        setFormState((currentForm) =>
+            mergePersistedSettings(currentForm, previousSettings, settings)
+        );
     }, [settings]);
 
     // Handle error display and timeout
@@ -182,66 +259,91 @@ const SettingsPanel = () => {
         };
     }, [isOpen, formState, settings]);
 
+    // Preflight the actual localStorage write so unsaveable changes are rejected
+    // visibly instead of silently leaving redux and storage out of sync.
+    const canPersistSettings = (
+        nextSettings,
+        message = 'Could not save changes: browser storage is full.'
+    ) => {
+        const { ok } = saveSettingsToStorage(nextSettings);
+        if (!ok) {
+            setError(message);
+            return false;
+        }
+        return true;
+    };
+
     // Handle Clock update
     const handleClockSettingToggle = (settingName) => {
-        const currentValue = formState[settingName];
-        const newValue = !currentValue;
+        const newValue = !formState[settingName];
+        if (!canPersistSettings({ ...settings, [settingName]: newValue })) return;
 
-        setFormState({
-            ...formState,
-            [settingName]: newValue
-        });
-
-        dispatch(updateSearchPreferences({
-            ...formState,
+        setFormState((prev) => ({
+            ...prev,
             [settingName]: newValue
         }));
+
+        dispatch(updateSearchPreferences({ [settingName]: newValue }));
     };
 
     // Instantly preview + persist visual preferences
     const handleAppearanceChange = (field, value) => {
+        if (!canPersistSettings({ ...settings, [field]: value })) return;
         setFormState((prev) => ({ ...prev, [field]: value }));
         dispatch(updateAppearance({ [field]: value }));
     };
 
     // Instantly preview + persist greeting preferences
     const handleGreetingChange = (field, value) => {
+        if (!canPersistSettings({ ...settings, [field]: value })) return;
         setFormState((prev) => ({ ...prev, [field]: value }));
         dispatch(updateGreeting({ [field]: value }));
     };
 
     // Update the custom theme and switch to it so the change is visible at once
-    const handleCustomThemeChange = (patch) => {
-        const nextCustomTheme = { ...(formState.customTheme || {}), ...patch };
+    const handleCustomThemeChange = (
+        patch,
+        failureMessage = 'Could not save theme: browser storage is full.'
+    ) => {
+        const nextSettings = {
+            ...settings,
+            customTheme: { ...(settings.customTheme || {}), ...patch },
+            theme: CUSTOM_THEME_KEY,
+        };
+        if (!canPersistSettings(nextSettings, failureMessage)) return false;
+
         setFormState((prev) => ({
             ...prev,
-            customTheme: nextCustomTheme,
+            customTheme: { ...(prev.customTheme || {}), ...patch },
             theme: CUSTOM_THEME_KEY,
         }));
         dispatch(updateCustomTheme(patch));
         dispatch(updateTheme(CUSTOM_THEME_KEY));
+        return true;
     };
 
-    const handleBackgroundUpload = (event) => {
+    const handleBackgroundUpload = async (event) => {
         const file = event.target.files?.[0];
         event.target.value = '';
         if (!file) return;
-        if (!file.type.startsWith('image/')) {
-            setError('Please choose an image file');
+        if (!ALLOWED_BACKGROUND_IMAGE_TYPES.includes(file.type)) {
+            setError('Please choose a PNG, JPG or WebP image');
             return;
         }
-        if (file.size > 2.5 * 1024 * 1024) {
+        if (file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
             setError('Image is too large (max 2.5 MB)');
             return;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-            if (typeof reader.result === 'string') {
-                handleCustomThemeChange({ backgroundImage: reader.result });
-            }
-        };
-        reader.onerror = () => setError('Could not read image');
-        reader.readAsDataURL(file);
+
+        try {
+            const optimizedImage = await optimizeBackgroundImage(file);
+            handleCustomThemeChange(
+                { backgroundImage: optimizedImage },
+                'Background image could not be saved: browser storage is full.'
+            );
+        } catch (err) {
+            setError(err?.message || 'Could not read image');
+        }
     };
 
     const Alert = ({ message }) => (
@@ -281,6 +383,29 @@ const SettingsPanel = () => {
         }
     };
 
+    const buildSettingsFromForm = () => ({
+        ...settings,
+        userName: formState.userName || settings.userName || '',
+        userRole: formState.userRole || settings.userRole || '',
+        userPortfolioUrl: formState.userPortfolioUrl || settings.userPortfolioUrl || '',
+        searchEngine: formState.searchEngine || settings.searchEngine,
+        weatherLocation: formState.weatherLocation || settings.weatherLocation || '',
+        hideSeconds: formState.hideSeconds || false,
+        use12Hour: formState.use12Hour || false,
+        fontFamily: formState.fontFamily || settings.fontFamily,
+        designStyle: formState.designStyle || settings.designStyle,
+        adaptiveLayout: formState.adaptiveLayout ?? settings.adaptiveLayout ?? true,
+        clockStyle: formState.clockStyle || settings.clockStyle || 'digital',
+        showQuickApps: formState.showQuickApps ?? settings.showQuickApps ?? true,
+        greetingEnabled: formState.greetingEnabled ?? true,
+        greetingMessage: formState.greetingMessage ?? '',
+        greetingName: formState.greetingName ?? '',
+        customTheme: formState.customTheme || settings.customTheme,
+        theme: formState.theme || settings.theme || initialState.theme,
+        socialProfiles: formState.socialProfiles || settings.socialProfiles,
+        bookmarks: formState.bookmarks || settings.bookmarks,
+    });
+
     const handleAutoSave = () => {
         if (!formState.userName.trim() || !formState.userRole.trim() || !formState.weatherLocation.trim()) {
             setError('Please fill in all required fields');
@@ -306,6 +431,8 @@ const SettingsPanel = () => {
                 return;
             }
         }
+
+        if (!canPersistSettings(buildSettingsFromForm())) return;
 
         dispatch(updateUserInfo({
             userName: formState.userName || settings.userName || '',
@@ -379,6 +506,8 @@ const SettingsPanel = () => {
             }
         }
 
+        if (!canPersistSettings(buildSettingsFromForm())) return;
+
         dispatch(updateUserInfo({
             userName: formState.userName,
             userRole: formState.userRole,
@@ -410,6 +539,7 @@ const SettingsPanel = () => {
     };
 
     const handleReset = () => {
+        if (!canPersistSettings({ ...settings, ...initialState })) return;
         setFormState(initialState);
         dispatch(updateUserInfo({
             userName: initialState.userName,
@@ -764,7 +894,8 @@ const SettingsPanel = () => {
                                                         key={theme.key}
                                                         type="button"
                                                         onClick={() => {
-                                                            setFormState({ ...formState, theme: theme.key });
+                                                            if (!canPersistSettings({ ...settings, theme: theme.key })) return;
+                                                            setFormState((prev) => ({ ...prev, theme: theme.key }));
                                                             dispatch(updateTheme(theme.key));
                                                         }}
                                                         className="rounded-xl p-2 transition-all cursor-pointer"
@@ -940,7 +1071,7 @@ const SettingsPanel = () => {
                                                 <input
                                                     ref={bgInputRef}
                                                     type="file"
-                                                    accept="image/*"
+                                                    accept="image/png,image/jpeg,image/webp"
                                                     className="hidden"
                                                     onChange={handleBackgroundUpload}
                                                 />
@@ -963,7 +1094,7 @@ const SettingsPanel = () => {
                                                 </div>
                                             ) : (
                                                 <p className="text-[10px] leading-snug" style={{ color: 'var(--tq-text-muted)' }}>
-                                                    PNG, JPG or WebP up to 2.5 MB. The Custom theme previews changes instantly.
+                                                    PNG, JPG or WebP up to 2.5 MB. Uploads are optimized for browser storage.
                                                 </p>
                                             )}
                                         </div>

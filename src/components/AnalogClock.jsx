@@ -5,8 +5,9 @@ const MINUTE_TICKS = Array.from({ length: 60 }, (_, i) => i * 6).filter(
   (deg) => deg % 30 !== 0
 );
 
-const Hand = ({ angle, length, width, color, opacity = 1 }) => (
+const Hand = ({ angle, length, width, color, opacity = 1, testId }) => (
   <line
+    data-testid={testId}
     x1="50"
     y1="50"
     x2="50"
@@ -22,8 +23,8 @@ const Hand = ({ angle, length, width, color, opacity = 1 }) => (
 /**
  * Minimal analog clock driven by the time supplied from <Clock />.
  */
-const AnalogClock = ({ time }) => {
-  const seconds = time.getSeconds() + time.getMilliseconds() / 1000;
+const AnalogClock = ({ time, hideSeconds = false }) => {
+  const seconds = hideSeconds ? 0 : time.getSeconds() + time.getMilliseconds() / 1000;
   const minutes = time.getMinutes() + seconds / 60;
   const hours = (time.getHours() % 12) + minutes / 60;
 
@@ -79,7 +80,9 @@ const AnalogClock = ({ time }) => {
         ))}
         <Hand angle={hours * 30} length={22} width={3.2} color="var(--tq-text-primary)" />
         <Hand angle={minutes * 6} length={32} width={2.4} color="var(--tq-text-secondary)" />
-        <Hand angle={seconds * 6} length={36} width={1.1} color="var(--tq-accent)" />
+        {!hideSeconds && (
+          <Hand angle={seconds * 6} length={36} width={1.1} color="var(--tq-accent)" testId="analog-seconds-hand" />
+        )}
         <circle cx="50" cy="50" r="2.8" fill="var(--tq-accent)" />
         <circle cx="50" cy="50" r="1.1" fill="var(--tq-text-primary)" />
       </svg>

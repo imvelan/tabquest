@@ -43,7 +43,7 @@ const Clock = () => {
             <div className="flex items-start gap-3">
                 <div>
                     {isAnalog ? (
-                        <AnalogClock time={time} />
+                        <AnalogClock time={time} hideSeconds={hideSeconds} />
                     ) : (
                         <h1 className="text-4xl sm:text-6xl font-semibold relative z-0 tracking-tight flex items-baseline tabular-nums">
                             <span style={{ color: 'var(--tq-accent)' }}>

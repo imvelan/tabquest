@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Cloud, WifiOff, MapPin, AlertCircle, Droplets, RefreshCw } from 'lucide-react';
 import { OPENWEATHER_API_URL, WEATHER_CACHE_DURATION } from '../utils/constants';
@@ -7,11 +7,18 @@ import { useSelector } from 'react-redux';
 const Weather = () => {
   const city = useSelector((state) => state.settings.weatherLocation);
   const [weatherData, setWeatherData] = useState(null);
+  const weatherDataRef = useRef(null);
+  const requestIdRef = useRef(0);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const API_URL = `${OPENWEATHER_API_URL}${city}`;
+
+  const applyWeatherData = (data) => {
+    weatherDataRef.current = data;
+    setWeatherData(data);
+  };
 
   const getCacheKey = () => {
     return `weather_cache_v2_${city}`;
@@ -58,14 +65,19 @@ const Weather = () => {
   };
 
   const setCache = (data) => {
-    const cacheData = {
-      data,
-      timestamp: new Date().toISOString(),
-    };
-    localStorage.setItem(getCacheKey(), JSON.stringify(cacheData));
+    try {
+      const cacheData = {
+        data,
+        timestamp: new Date().toISOString(),
+      };
+      localStorage.setItem(getCacheKey(), JSON.stringify(cacheData));
+    } catch {
+      // A full localStorage should not prevent live weather from rendering.
+    }
   };
 
   const fetchWeatherInfo = async (force = false) => {
+    const requestId = ++requestIdRef.current;
     try {
       setIsLoading(true);
       setError(null);
@@ -73,8 +85,7 @@ const Weather = () => {
       if (!force) {
         const cachedData = getCache();
         if (cachedData) {
-          setWeatherData(cachedData);
-          setIsLoading(false);
+          applyWeatherData(cachedData);
           return;
         }
       }
@@ -83,19 +94,21 @@ const Weather = () => {
       if (!result.ok) throw new Error(`City not found`);
 
       const data = await result.json();
-      setWeatherData(data);
+      if (requestId !== requestIdRef.current) return;
+      applyWeatherData(data);
       setCache(data);
     } catch (err) {
-      if (force) return; // keep showing the last known weather on a failed refresh
-      setError(err?.message === 'City not found' ? 'City not found' : 'Weather unavailable');
-      setWeatherData(null);
+      if (requestId !== requestIdRef.current) return;
+      const message = err?.message === 'City not found' ? 'City not found' : 'Weather unavailable';
+      if (force && weatherDataRef.current) return; // keep showing the last known weather on a failed refresh
+      setError(message);
+      applyWeatherData(null);
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) setIsLoading(false);
     }
   };
 
   const refreshWeather = () => {
-    localStorage.removeItem(getCacheKey());
     fetchWeatherInfo(true);
   };
 
@@ -121,16 +134,16 @@ const Weather = () => {
   }, [city, isOnline]);
 
   const kelvinToCelsius = (kelvin) => {
-    if (!kelvin) return null;
+    if (kelvin === undefined || kelvin === null) return null;
     return Math.round(kelvin - 273.15);
   };
 
   const renderWeatherContent = () => {
     if (!isOnline) {
-      const cachedTemp = getCache()?.main?.temp;
-      const temp = kelvinToCelsius(cachedTemp);
+      const offlineWeather = weatherData || getCache();
+      const temp = kelvinToCelsius(offlineWeather?.main?.temp);
 
-      if (!temp) {
+      if (temp === null) {
         return (
           <div className="flex items-center gap-2">
             <WifiOff

@@ -1,10 +1,22 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { resolveThemeKey } from "../themes";
 
+export const SETTINGS_STORAGE_KEY = "settings";
+
+/** Persist settings and report whether the browser accepted the write. */
+export const saveSettingsToStorage = (state) => {
+    try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state));
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error };
+    }
+};
+
 // Load settings from localStorage or use default initial state
 const loadFromLocalStorage = () => {
     try {
-        const serializedState = localStorage.getItem("settings");
+        const serializedState = localStorage.getItem(SETTINGS_STORAGE_KEY);
         return serializedState ? JSON.parse(serializedState) : null;
     } catch (e) {
         console.error("Failed to load settings from localStorage", e);
@@ -13,11 +25,9 @@ const loadFromLocalStorage = () => {
 };
 
 const saveToLocalStorage = (state) => {
-    try {
-        const serializedState = JSON.stringify(state);
-        localStorage.setItem("settings", serializedState);
-    } catch (e) {
-        console.error("Failed to save settings to localStorage", e);
+    const result = saveSettingsToStorage(state);
+    if (!result.ok) {
+        console.error("Failed to save settings to localStorage", result.error);
     }
 };
 

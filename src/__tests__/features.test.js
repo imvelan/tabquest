@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   SEARCH_ENGINES,
   resolveSearchEngine,
@@ -28,7 +30,11 @@ import settingsReducer, {
   updateCustomTheme,
   updateTheme,
   updateSearchPreferences,
+  saveSettingsToStorage,
+  SETTINGS_STORAGE_KEY,
 } from '../utils/redux/settingsSlice';
+import { mergePersistedSettings } from '../utils/settingsSync';
+import AnalogClock from '../components/AnalogClock';
 
 describe('integrated search engines', () => {
   test('supports Google, DuckDuckGo, Bing, Brave and YouTube', () => {
@@ -205,5 +211,80 @@ describe('settings persistence slice', () => {
     expect(state.theme).toBe('custom');
     state = settingsReducer(state, updateTheme('legacy_theme'));
     expect(state.theme).toBe('midnight_default');
+  });
+});
+
+describe('settings persistence safeguards', () => {
+  test('syncs persisted preference fields without erasing unsaved drafts', () => {
+    const previous = {
+      userName: 'user_name',
+      theme: 'midnight_default',
+      fontFamily: 'anthropic_sans',
+      customTheme: { accent: '#8b5cf6', secondary: '#22d3ee', backgroundImage: '' },
+    };
+    const next = {
+      ...previous,
+      fontFamily: 'anthropic_serif',
+      customTheme: { ...previous.customTheme, accent: '#ff0088' },
+    };
+    const formWithDrafts = {
+      ...previous,
+      userName: 'Draft Name',
+      greetingMessage: 'Draft greeting',
+      bookmarks: [{ name: 'Draft bookmark', url: 'https://example.com' }],
+    };
+
+    const merged = mergePersistedSettings(formWithDrafts, previous, next);
+
+    expect(merged.fontFamily).toBe('anthropic_serif');
+    expect(merged.customTheme.accent).toBe('#ff0088');
+    expect(merged.userName).toBe('Draft Name');
+    expect(merged.greetingMessage).toBe('Draft greeting');
+    expect(merged.bookmarks).toEqual(formWithDrafts.bookmarks);
+  });
+
+  test('returns the unchanged form when settings are identical', () => {
+    const settings = { theme: 'midnight_default', fontFamily: 'anthropic_sans' };
+    const form = { ...settings, userName: 'Draft' };
+    expect(mergePersistedSettings(form, settings, settings)).toBe(form);
+  });
+
+  test('reports storage writes and surfaces quota failures', () => {
+    const setItem = jest.spyOn(Storage.prototype, 'setItem');
+    try {
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      const saved = saveSettingsToStorage({ theme: 'midnight_default' });
+      expect(saved).toEqual({ ok: true });
+      expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY))).toEqual({
+        theme: 'midnight_default',
+      });
+
+      setItem.mockImplementation(() => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      });
+      const failed = saveSettingsToStorage({ theme: 'midnight_default' });
+      expect(failed.ok).toBe(false);
+      expect(failed.error.name).toBe('QuotaExceededError');
+    } finally {
+      setItem.mockRestore();
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    }
+  });
+});
+
+describe('analog clock seconds preference', () => {
+  const time = new Date(2026, 0, 1, 15, 4, 5);
+
+  test('draws the seconds hand by default', () => {
+    const markup = renderToStaticMarkup(React.createElement(AnalogClock, { time }));
+    expect(markup).toContain('analog-seconds-hand');
+  });
+
+  test('omits the seconds hand when Hide seconds is enabled', () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(AnalogClock, { time, hideSeconds: true })
+    );
+    expect(markup).not.toContain('analog-seconds-hand');
+    expect(markup).toContain('aria-label="Analog clock"');
   });
 });
