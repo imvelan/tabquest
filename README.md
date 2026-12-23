@@ -48,6 +48,16 @@ Individual platform builds:
 
 - <b>Customizable Home Page</b>: Personalize your home page for quick access to your favorite sites and social media.
 
+- <b>Dynamic Themes & Fluid Design</b>: Pick curated or custom accent colors, upload or link a background image, and switch to a glassmorphic fluid style.
+
+- <b>Typography & Adaptive Layout</b>: Switch between Anthropic Sans, Anthropic Serif, Anthropic Mono, and classic Outfit typography. The layout scales smoothly across laptops, desktops, ultrawides, and 4K displays.
+
+- <b>Pill Search & Integrated Engines</b>: Search with Google, DuckDuckGo, Bing, Brave, or YouTube from a capsule-shaped search bar, and set your preferred engine in Settings.
+
+- <b>Live Weather & Clock</b>: See real-time temperature, conditions, and humidity, and switch between digital and analog clocks with one click.
+
+- <b>Personal Greeting & Quick Launch</b>: Display a personalized greeting, open quick shortcuts to Google apps, and launch AI tools such as ChatGPT, Claude, and Gemini instantly.
+
 - <b>Clean, Professional UI</b>: Enjoy a consistent and visually appealing interface.
 
 ## Tech Stack
@@ -61,6 +71,10 @@ TabQuest leverages public and custom APIs to provide dynamic features:
 - **Weather API**: Powered by a custom [Val Town](https://www.val.town/x/TabQuest/weatherAPI) endpoint that aggregates weather data. The backend code is open-source and unlisted for transparency.
 - **Favicon Service**: Uses Google's S2 favicon service for bookmark icons.
 - **Feedback**: Integrated via a custom Google Apps Script.
+
+## Typography Attribution
+
+The Anthropic Sans, Anthropic Serif, and Anthropic Mono variable fonts are bundled from [matthieuhuguet/anthropic-fonts](https://github.com/matthieuhuguet/anthropic-fonts) and remain the intellectual property of Anthropic. See [`public/fonts/README.md`](public/fonts/README.md) for details.
 
 ## Contributing
 
