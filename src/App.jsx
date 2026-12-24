@@ -87,7 +87,7 @@ const AppContent = () => {
 
       {/* Main Content — Centered */}
       <motion.div
-        className={`tq-main flex-1 flex flex-col justify-center gap-3 md:gap-4 relative ${isSearchActive ? 'z-50' : 'z-10'}`}
+        className={`tq-main flex-1 flex flex-col justify-center gap-3 md:gap-4 relative ${isSearchActive ? 'z-50' : 'z-10'}${CHRISTMAS_MODE ? ' tq-christmas' : ''}`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.4, duration: 0.6 }}

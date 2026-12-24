@@ -70,7 +70,7 @@ const SearchBar = ({ onFocusChange }) => {
         )}
       </AnimatePresence>
 
-      <div className="tq-search-wrap z-[70] space-y-4">
+      <div className="tq-search-wrap tq-search-offset z-[70] space-y-4">
         <motion.div
           className="tq-search-pill tq-glass relative w-full"
           initial={{ y: 20, opacity: 0 }}

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.0](https://github.com/tabquest/tabquest/compare/tabquest-v1.5.0...tabquest-v1.6.0) (2026-12-23)
+
+
+### Features
+
+* enable christmas mode ([#71](https://github.com/tabquest/tabquest/issues/71)) ([c94e483](https://github.com/tabquest/tabquest/commit/c94e48314d1c591587bcbb28e0b4dfce6e973002))
+
 ## [1.5.0](https://github.com/tabquest/tabquest/compare/tabquest-v1.4.0...tabquest-v1.5.0) (2026-04-24)
 
 

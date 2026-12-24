@@ -403,3 +403,13 @@ body::-webkit-scrollbar {
     animation: none !important;
   }
 }
+
+/* The Christmas banner needs room: tighten spacing on short screens. */
+@media (max-height: 900px) {
+  .tq-christmas .tq-search-offset {
+    margin-top: 1rem;
+  }
+  .tq-christmas .tq-bookmark-offset {
+    padding-block: 0.5rem;
+  }
+}
