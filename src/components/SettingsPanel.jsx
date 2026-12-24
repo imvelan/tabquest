@@ -152,6 +152,12 @@ const SettingsPanel = () => {
     const panelRef = useRef();
     const dropdownRef = useRef();
     const bgInputRef = useRef();
+    // Incremented whenever a newer background/theme choice supersedes an
+    // upload that is still being optimized.
+    const backgroundUploadIdRef = useRef(0);
+    const cancelPendingBackgroundUpload = () => {
+        backgroundUploadIdRef.current += 1;
+    };
 
     // Feedback Form Popup
     const [isFeedbackPopup, setIsFeedbackPopup] = useState(false);
@@ -303,7 +309,8 @@ const SettingsPanel = () => {
     // Update the custom theme and switch to it so the change is visible at once
     const handleCustomThemeChange = (
         patch,
-        failureMessage = 'Could not save theme: browser storage is full.'
+        failureMessage = 'Could not save theme: browser storage is full.',
+        isBackgroundUpload = false
     ) => {
         const nextSettings = {
             ...settings,
@@ -311,6 +318,10 @@ const SettingsPanel = () => {
             theme: CUSTOM_THEME_KEY,
         };
         if (!canPersistSettings(nextSettings, failureMessage)) return false;
+
+        // A manual palette/background choice wins over any older upload still
+        // being processed. The upload completion path passes true instead.
+        if (!isBackgroundUpload) cancelPendingBackgroundUpload();
 
         setFormState((prev) => ({
             ...prev,
@@ -335,13 +346,19 @@ const SettingsPanel = () => {
             return;
         }
 
+        const uploadId = ++backgroundUploadIdRef.current;
         try {
             const optimizedImage = await optimizeBackgroundImage(file);
+            // Ignore this result if a newer upload/theme choice/reset happened
+            // while the image was being optimized.
+            if (uploadId !== backgroundUploadIdRef.current) return;
             handleCustomThemeChange(
                 { backgroundImage: optimizedImage },
-                'Background image could not be saved: browser storage is full.'
+                'Background image could not be saved: browser storage is full.',
+                true
             );
         } catch (err) {
+            if (uploadId !== backgroundUploadIdRef.current) return;
             setError(err?.message || 'Could not read image');
         }
     };
@@ -540,6 +557,7 @@ const SettingsPanel = () => {
 
     const handleReset = () => {
         if (!canPersistSettings({ ...settings, ...initialState })) return;
+        cancelPendingBackgroundUpload();
         setFormState(initialState);
         dispatch(updateUserInfo({
             userName: initialState.userName,
@@ -895,6 +913,7 @@ const SettingsPanel = () => {
                                                         type="button"
                                                         onClick={() => {
                                                             if (!canPersistSettings({ ...settings, theme: theme.key })) return;
+                                                            cancelPendingBackgroundUpload();
                                                             setFormState((prev) => ({ ...prev, theme: theme.key }));
                                                             dispatch(updateTheme(theme.key));
                                                         }}
