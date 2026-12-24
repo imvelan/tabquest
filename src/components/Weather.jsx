@@ -6,22 +6,23 @@ import { useSelector } from 'react-redux';
 
 const Weather = () => {
   const city = useSelector((state) => state.settings.weatherLocation);
-  const [weatherData, setWeatherData] = useState(null);
-  const weatherDataRef = useRef(null);
+  // Keep the city alongside the report so a location change can never render
+  // weather fetched for the previous city.
+  const [weatherReport, setWeatherReport] = useState(null);
+  const weatherReportRef = useRef(null);
   const requestIdRef = useRef(0);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const API_URL = `${OPENWEATHER_API_URL}${city}`;
-
-  const applyWeatherData = (data) => {
-    weatherDataRef.current = data;
-    setWeatherData(data);
+  const applyWeatherData = (data, reportCity = city) => {
+    const report = data ? { city: reportCity, data } : null;
+    weatherReportRef.current = report;
+    setWeatherReport(report);
   };
 
-  const getCacheKey = () => {
-    return `weather_cache_v2_${city}`;
+  const getCacheKey = (forCity = city) => {
+    return `weather_cache_v2_${forCity}`;
   };
 
   const cleanupOldCache = () => {
@@ -52,8 +53,8 @@ const Weather = () => {
     keysToDelete.forEach(key => localStorage.removeItem(key));
   };
 
-  const getCache = () => {
-    const cacheData = localStorage.getItem(getCacheKey());
+  const getCache = (forCity = city) => {
+    const cacheData = localStorage.getItem(getCacheKey(forCity));
     if (!cacheData) return null;
     try {
       const { data, timestamp } = JSON.parse(cacheData);
@@ -64,45 +65,47 @@ const Weather = () => {
     }
   };
 
-  const setCache = (data) => {
+  const setCache = (data, forCity = city) => {
     try {
       const cacheData = {
         data,
         timestamp: new Date().toISOString(),
       };
-      localStorage.setItem(getCacheKey(), JSON.stringify(cacheData));
+      localStorage.setItem(getCacheKey(forCity), JSON.stringify(cacheData));
     } catch {
       // A full localStorage should not prevent live weather from rendering.
     }
   };
 
   const fetchWeatherInfo = async (force = false) => {
+    const requestedCity = city;
     const requestId = ++requestIdRef.current;
     try {
       setIsLoading(true);
       setError(null);
 
       if (!force) {
-        const cachedData = getCache();
+        const cachedData = getCache(requestedCity);
         if (cachedData) {
-          applyWeatherData(cachedData);
+          applyWeatherData(cachedData, requestedCity);
           return;
         }
       }
 
-      const result = await fetch(API_URL);
+      const result = await fetch(`${OPENWEATHER_API_URL}${requestedCity}`);
       if (!result.ok) throw new Error(`City not found`);
 
       const data = await result.json();
       if (requestId !== requestIdRef.current) return;
-      applyWeatherData(data);
-      setCache(data);
+      applyWeatherData(data, requestedCity);
+      setCache(data, requestedCity);
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       const message = err?.message === 'City not found' ? 'City not found' : 'Weather unavailable';
-      if (force && weatherDataRef.current) return; // keep showing the last known weather on a failed refresh
+      // Keep showing the last known weather only when it belongs to this city.
+      if (force && weatherReportRef.current?.city === requestedCity) return;
       setError(message);
-      applyWeatherData(null);
+      applyWeatherData(null, requestedCity);
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
@@ -138,9 +141,14 @@ const Weather = () => {
     return Math.round(kelvin - 273.15);
   };
 
+  const currentWeatherData =
+    weatherReport?.city === city ? weatherReport.data : null;
+
   const renderWeatherContent = () => {
     if (!isOnline) {
-      const offlineWeather = weatherData || getCache();
+      // Prefer the cache for the currently selected city. Fall back only to an
+      // in-memory report that was fetched for that same city.
+      const offlineWeather = getCache() || currentWeatherData;
       const temp = kelvinToCelsius(offlineWeather?.main?.temp);
 
       if (temp === null) {
@@ -202,7 +210,7 @@ const Weather = () => {
       );
     }
 
-    if (isLoading && !weatherData) {
+    if (isLoading && !currentWeatherData) {
       return (
         <div className="text-center" style={{ color: 'var(--tq-text-secondary)' }}>
           Loading weather...
@@ -210,20 +218,20 @@ const Weather = () => {
       );
     }
 
-    if (!weatherData) {
+    if (!currentWeatherData) {
       return null;
     }
 
     const condition =
-      weatherData?.weather?.[0]?.description || weatherData?.weather?.[0]?.main || '';
-    const humidity = weatherData?.main?.humidity;
+      currentWeatherData?.weather?.[0]?.description || currentWeatherData?.weather?.[0]?.main || '';
+    const humidity = currentWeatherData?.main?.humidity;
 
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-2 min-w-0">
           <Cloud className="w-6 h-6 shrink-0" style={{ color: 'var(--tq-text-primary)' }} />
           <span className="text-lg font-semibold" style={{ color: 'var(--tq-text-primary)' }}>
-            {kelvinToCelsius(weatherData?.main?.temp)}°
+            {kelvinToCelsius(currentWeatherData?.main?.temp)}°
           </span>
           {condition && (
             <span
@@ -249,7 +257,7 @@ const Weather = () => {
           <div className="flex items-center gap-1.5">
             <MapPin className="w-4 h-4" style={{ color: 'var(--tq-text-primary)' }} />
             <span className="text-sm font-semibold" style={{ color: 'var(--tq-text-primary)' }}>
-              {weatherData?.name}, {weatherData?.sys?.country}
+              {currentWeatherData?.name}, {currentWeatherData?.sys?.country}
             </span>
           </div>
           <motion.button
